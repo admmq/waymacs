@@ -24,6 +24,21 @@ static const struct {
 };
 static std::array<xcb_atom_t, std::size(window_type_names)> window_types;
 
+/* wlroots lets X11 clients read the clipboard only while an X11 window
+ * has the focus, so those that copy it as soon as it changes (RDP and VNC
+ * viewers) miss copies made in Emacs.  Announce such a copy again when an
+ * X11 window gets the focus: Xwayland claims CLIPBOARD anew and they read
+ * it, allowed this time. */
+static bool selection_missed;
+
+static void announce_missed_selection()
+{
+	if (!selection_missed || !server.seat->selection_source)
+		return;
+	selection_missed = false;
+	wl_signal_emit_mutable(&server.seat->events.set_selection, server.seat);
+}
+
 /* ---- ordinary windows: views ---- */
 
 struct X11View : View {
@@ -55,8 +70,10 @@ struct X11View : View {
 	void set_activated(bool activated) override
 	{
 		wlr_xwayland_surface_activate(xwayland_surface, activated);
-		if (activated)
+		if (activated) {
 			wlr_xwayland_surface_restack(xwayland_surface, nullptr, XCB_STACK_MODE_ABOVE);
+			announce_missed_selection();
+		}
 	}
 
 	void set_fullscreen_state(bool fullscreen) override
@@ -314,6 +331,10 @@ void xwayland_init()
 			new X11View(surface);
 	});
 	wlr_xwayland_set_seat(xwayland, server.seat);
+	server.listen(&server.seat->events.set_selection, [](void *) {
+		View *view = server.focused_view;
+		selection_missed = !view || !view->is_x11();
+	});
 	setenv("DISPLAY", xwayland->display_name, 1);
 	wlr_log(WLR_INFO, "X11 applications use DISPLAY=%s", xwayland->display_name);
 }

@@ -5,7 +5,7 @@
  * The compositor is deliberately small: it shows Emacs frames full-output,
  * places application windows where Emacs says (one Emacs window = one
  * rectangle), routes keyboard focus, and hands a few "prefix" keys to
- * Emacs.  All window-management policy lives in waymacs.el.
+ * Emacs.  All window-management policy lives in the elisp (lisp/).
  *
  * C++17 with the standard library, without exceptions or RTTI (an
  * allocation failure aborts).  Objects tied to a wlroots object delete
@@ -145,6 +145,7 @@ constexpr uint32_t NO_KEY = UINT32_MAX;
 struct KeySpec {
 	uint32_t modifiers;		/* WLR_MODIFIER_* bits */
 	xkb_keysym_t keysym;
+	bool operator==(const KeySpec &k) const { return modifiers == k.modifiers && keysym == k.keysym; }
 };
 
 /* a key typed in an application as other keys (line mode only) */
@@ -375,7 +376,7 @@ void popup_create(wlr_xdg_popup *xdg_popup, wlr_scene_tree *parent_tree);
 void input_init();
 void keyboards_reconfigure();
 void pointers_reconfigure();
-void inject_keys(const std::vector<KeySpec> &keys);
+uint32_t inject_keys(const std::vector<KeySpec> &keys, bool hold_last = false);
 void update_pointer_focus();
 void begin_grab(View *view, CursorMode mode, uint32_t edges);	/* floating views only */
 void end_grab(View *view = nullptr);	/* any grab, or only VIEW's */

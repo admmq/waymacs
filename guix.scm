@@ -33,7 +33,7 @@
                   (guix build utils))
       #:imported-modules `(,@%default-gnu-imported-modules
                            (guix build emacs-utils))
-      ;; `make check' byte-compiles waymacs.el with warnings as errors;
+      ;; `make check' byte-compiles the elisp with warnings as errors;
       ;; `make test' needs foot, wtype, wlrctl and grim, so it is not run.
       #:make-flags
       #~(list (string-append "CC=" #$(cc-for-target))
@@ -47,13 +47,18 @@
       #:phases
       #~(modify-phases %standard-phases
           (delete 'configure)
-          ;; `make install' leaves waymacs.el in the checkout
+          ;; `make install' leaves the elisp in the checkout
           (add-after 'install 'install-elisp
             (lambda _
               (let ((lisp-dir (string-append #$output
                                              "/share/emacs/site-lisp/waymacs")))
-                (install-file "lisp/waymacs.el" lisp-dir)
+                (for-each (lambda (file) (install-file file lisp-dir))
+                          (find-files "lisp" "\\.el$"))
                 (emacs-generate-autoloads #$name lisp-dir)
+                ;; the files require each other
+                (setenv "EMACSLOADPATH"
+                        (string-append lisp-dir ":"
+                                       (or (getenv "EMACSLOADPATH") "")))
                 (emacs-byte-compile-directory lisp-dir)))))))
     (native-inputs
      (list pkg-config wayland))

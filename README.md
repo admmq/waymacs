@@ -24,7 +24,8 @@ waymacs has two parts:
   Emacs frames, puts application windows where Emacs says, moves the
   keyboard focus and hands prefix keys to Emacs.  It makes no window
   management decisions of its own.
-- `waymacs.el`, which makes all the decisions.
+- `waymacs.el` and the files it loads from `lisp/`, which make all the
+  decisions.
 
 ## Dependencies
 
@@ -43,13 +44,13 @@ windows.  wlroots 0.19 is supported too.
 
 ```sh
 make                 # builds ./waymacs
-make check           # byte-compiles lisp/waymacs.el, warnings are errors
+make check           # byte-compiles lisp/*.el, warnings are errors
 make test            # end-to-end test without a display (needs foot grim wtype wlrctl)
 sudo make install    # /usr/local: waymacs, waymacs-session, the session file
 ```
 
 `make install` adds a "waymacs" session to display managers.  It does not
-install `waymacs.el`: the session uses this checkout's copy.
+install the files in `lisp/`: the session uses this checkout's copy.
 
 ## Running
 
@@ -93,7 +94,7 @@ has the keyboard.  GNOME asks you first; Super+Escape gives them back to it.
 ## How to debug with gdb
 
 ```bash
-guix shell -D -f package.scm gdb
+guix shell -D -f guix.scm gdb
 
 make clean debug
 

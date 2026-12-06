@@ -81,10 +81,14 @@ build/%-protocol.o: build/%-protocol.c
 test: waymacs
 	./test/smoke.sh
 
-# byte-compile the elisp, warnings are errors
+# byte-compile the elisp, warnings are errors; each file in an Emacs of
+# its own, so that a file missing a require fails
 check:
-	$(EMACS) -Q --batch --eval '(setq byte-compile-error-on-warn t)' \
-		-f batch-byte-compile lisp/waymacs.el
+	for file in lisp/*.el; do \
+		$(EMACS) -Q --batch -L lisp \
+			--eval '(setq byte-compile-error-on-warn t load-prefer-newer t)' \
+			-f batch-byte-compile $$file || exit 1; \
+	done
 
 install: waymacs
 	install -Dm755 waymacs $(DESTDIR)$(PREFIX)/bin/waymacs

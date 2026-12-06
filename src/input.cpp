@@ -96,19 +96,11 @@ static std::vector<KeySpec> key_candidates(wlr_keyboard *keyboard, xkb_keycode_t
 	return candidates;
 }
 
-static bool key_matches(const KeySpec &key, const std::vector<KeySpec> &candidates)
-{
-	return std::any_of(candidates.begin(), candidates.end(), [&key](const KeySpec &candidate) {
-		return key.keysym == candidate.keysym && key.modifiers == candidate.modifiers;
-	});
-}
-
 static bool any_key_matches(const std::vector<KeySpec> &keys,
 			    const std::vector<KeySpec> &candidates)
 {
-	return std::any_of(keys.begin(), keys.end(), [&candidates](const KeySpec &key) {
-		return key_matches(key, candidates);
-	});
+	return std::find_first_of(keys.begin(), keys.end(), candidates.begin(), candidates.end()) !=
+	       keys.end();
 }
 
 /* The keycode typing KEYSYM, and whether Shift is needed for it. */
@@ -154,7 +146,7 @@ static xkb_mod_mask_t xkb_modifier_mask(wlr_keyboard *keyboard, uint32_t modifie
 
 /* Type KEYS in the focused client.  With HOLD_LAST the last key stays
  * down (so the client's own key repeat works); its keycode is returned. */
-static uint32_t send_keys(const std::vector<KeySpec> &keys, bool hold_last)
+uint32_t inject_keys(const std::vector<KeySpec> &keys, bool hold_last)
 {
 	/* virtual keyboards (wtype...) have minimal keymaps: type with our
 	 * own keyboard when the active one cannot */
@@ -199,11 +191,6 @@ static uint32_t send_keys(const std::vector<KeySpec> &keys, bool hold_last)
 		wlr_seat_keyboard_notify_modifiers(server.seat, &saved_modifiers);
 	}
 	return held_keycode;
-}
-
-void inject_keys(const std::vector<KeySpec> &keys)
-{
-	send_keys(keys, false);
 }
 
 bool Keyboard::release_is_swallowed(uint32_t keycode)
@@ -291,9 +278,9 @@ void Keyboard::handle_key(wlr_keyboard_key_event *event)
 		}
 	}
 	for (const SimulationKey &simulation : server.simulation_keys) {
-		if (!line_mode || !key_matches(simulation.from, candidates))
+		if (!line_mode || !std::count(candidates.begin(), candidates.end(), simulation.from))
 			continue;
-		uint32_t held = send_keys(simulation.to, true);
+		uint32_t held = inject_keys(simulation.to, true);
 		if (held && !held_physical_keycode) {
 			held_physical_keycode = event->keycode;
 			held_injected_keycode = held;
@@ -492,18 +479,18 @@ static void handle_cursor_button(void *data)
 
 /* ---- pointing devices: waymacs-pointer-settings ---- */
 
+static std::vector<struct Pointer *> pointers;
+
 /* a touchpad, mouse, trackpoint... that libinput handles */
 struct Pointer {
 	explicit Pointer(wlr_input_device *device);
-	~Pointer();
+	~Pointer() { erase(pointers, this); }
 	void configure();
 
 	libinput_device *handle;
 	bool touchpad;		/* else a mouse or the like */
 	Listener destroy;
 };
-
-static std::vector<Pointer *> pointers;
 
 static const std::pair<const char *, libinput_config_accel_profile> accel_profiles[] = {
 	{ "adaptive", LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE },
@@ -537,11 +524,6 @@ Pointer::Pointer(wlr_input_device *device) : handle(wlr_libinput_get_device_hand
 	destroy.listen(&device->events.destroy, [this](void *) { delete this; });
 	pointers.push_back(this);
 	configure();
-}
-
-Pointer::~Pointer()
-{
-	erase(pointers, this);
 }
 
 /* Set the device up as waymacs-pointer-settings say.  What they leave out
